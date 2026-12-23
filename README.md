@@ -32,7 +32,7 @@ An Okta Workflows export that demonstrates the Okta for AI Agents (O4AA) Agent G
 The build runs as a series of manually triggered `BUILDSTEP` flows. One table, `NewGateways`, defines the gateways and carries state between the steps. A separate report flow, `REPORT1`, lists the MCP servers in the org.
 
 ```mermaid
-flowchart TD
+flowchart LR
     CSV(["Gateway definitions<br/>typed in, or loaded from a CSV"])
     T1[("NewGateways<br/>gwName, gwDesc, resourcePath,<br/>gwOrn, aiAgents, mcpServers")]
     RPT["REPORT1<br/>Get All MCP Servers<br/>optional, run any time"]
@@ -114,7 +114,7 @@ One row per gateway to create. All six columns are strings. `gwName` must be fil
 |---|---|---|---|---|---|
 | Staging Gateway | Gateway for the staging MCP servers | | | Agent One,Agent Two | Salesforce MCP,Jira MCP |
 
-<!-- Screenshot to add: the NewGateways table with a couple of example rows (suggested name: NewGateways-table-example.png) -->
+![The NewGateways table with example rows](NewGateways-table.png)
 
 **`aiAgents`** is a comma-separated list of AI agent names, matched against `profile.name`. **`mcpServers`** is a comma-separated list of MCP server display names, matched against `metadata.displayName`. For both:
 
@@ -165,13 +165,17 @@ Stores one MCP server and looks up its tools. `REPORT1` passes in the server obj
 
 The flow does not check the status. If at least one tool is returned, it runs `UT03` for each, which returns the tool's name, ID and ORN. The ORN is built as `orn:<partitionForOrn>:directory:<oktaOrg>:resource-servers:mcp:<mcpId>:tools:<toolId>`. **The result of this step is not stored or used anywhere**, so it has no visible effect in this iteration (see Status).
 
+**The `AllMCPServers` table does not store the tools.** `REPORT1.1` reads each server's tools, but the table holds only the server-level columns. A server can have hundreds of tools, and storing every tool name and ORN would put a very large block of text in a single cell. The tool list is therefore not kept (see Status).
+
+![The AllMCPServers table after REPORT1](AllMCPServer-table.png)
+
 ### 2.3 BUILDSTEP1 - Read List and Create Gateways
 
 BUILDSTEP1 is the first build flow to run. It reads every row of `NewGateways` and runs `NEWGW1` for each row, one at a time. For each gateway, `NEWGW1` works out the resource path, creates the gateway and writes the new gateway's ORN back to the row's `gwOrn` column.
 
 At the completion of BUILDSTEP1 you will have new gateways. A new gateway is created in INACTIVE status; it stays that way until BUILDSTEP4.
 
-<!-- Screenshot to add: the new gateways in the Admin Console, inactive (suggested name: After-BuildStep1.png) -->
+![After BUILDSTEP1](After-BuildStep1.png)
 
 #### NEWGW1 - Create a new Gateway
 
@@ -216,7 +220,7 @@ The flow does not check that `gwOrn` has been filled in. A row that BUILDSTEP1 d
 
 At the completion of BUILDSTEP2 each named agent is linked to its gateway.
 
-<!-- Screenshot to add: a gateway's linked agents / delegation in the Admin Console (suggested name: After-BuildStep2.png) -->
+![After BUILDSTEP2](After-BuildStep2.png)
 
 #### SUB02 - Assign an Agent to a Gateway
 
@@ -269,7 +273,7 @@ BUILDSTEP3 calls `UT00` for the org ID and partition, reads every row of `NewGat
 
 At the completion of BUILDSTEP3 each named MCP server is connected to its gateway.
 
-<!-- Screenshot to add: a gateway's resource connections in the Admin Console (suggested name: After-BuildStep3.png) -->
+![After BUILDSTEP3](After-BuildStep3.png)
 
 #### SUB03 - Assign MCP Server to Gateway
 
@@ -327,7 +331,7 @@ BUILDSTEP4 reads every row of `NewGateways` and runs `NEWGW4` for each, one at a
 
 At the completion of BUILDSTEP4 each gateway is ACTIVE.
 
-<!-- Screenshot to add: the gateways showing Active (suggested name: After-BuildStep4.png) -->
+![After BUILDSTEP4](After-BuildStep4.png)
 
 #### NEWGW4 - Activate a Gateway
 
@@ -375,7 +379,7 @@ This README documents all four build steps (BUILDSTEP1 to BUILDSTEP4), the optio
 
 **Scope and known limitations**
 
-- **Tool selection is not included.** The flows connect MCP servers but do not choose which of their tools the gateway exposes. According to the Agent Gateway material that these notes were written against, a new connection exposes no tools until tools are selected through the connection's capabilities API, which these flows do not call. This has not been verified in a tenant.
+- **Tool selection is not included.** The flows connect MCP servers but do not choose which of their tools the gateway exposes. Check in your tenant whether a newly connected MCP server exposes any tools through the gateway before you rely on it, and if it does not, select the tools separately. This has not been verified.
 - **MCP servers use STS only.** `SUB03` always creates an STS connection with an access token. It does not create an ID-JAG (identity assertion) connection from the gateway to the MCP server.
 - **Only MCP servers can be connected.** BUILDSTEP3 says "only MCP Servers atm". Other resource types are not handled.
 - **Existing objects are assumed.** The flows do not create the agents or MCP servers they look up (see the `NewGateways` table subsection of 2.1).
